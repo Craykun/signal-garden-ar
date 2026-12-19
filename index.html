@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Signal Garden</title>
+<meta name="description" content="Signal Garden: plant a glowing beacon on a real table or floor with your phone camera, then aim and pulse to stabilize the Drifter before it reaches the beacon. A WebXR augmented reality defense game for Android Chrome.">
+<meta name="theme-color" content="#091414">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#091414;--panel:rgba(9,26,24,.86);--mint:#abf5b8;--fog:#d4e8d9;--clay:#fa6a3d;--leaf:#5fd08a;--line:rgba(171,245,184,.28)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--ink);color:var(--fog);font:16px/1.5 Sora,system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
+button{font:inherit;cursor:pointer;border:0;border-radius:14px;min-height:48px;padding:0 22px;font-weight:600}
+button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.primary{background:var(--mint);color:var(--ink)}
+.ghost{background:var(--panel);color:var(--fog);border:1px solid var(--line)}
+button:disabled{background:#2a3d36;color:#8aa597;cursor:default}
+canvas{position:fixed;inset:0;display:block}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#landing{position:fixed;inset:0;z-index:5;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:24px;padding:max(28px,env(safe-area-inset-top)) max(28px,env(safe-area-inset-right)) max(28px,env(safe-area-inset-bottom)) max(28px,env(safe-area-inset-left));background:radial-gradient(120% 90% at 78% 60%,#123a2c 0%,#0c201c 45%,var(--ink) 80%)}
+#landing h1{margin:0;font-size:clamp(44px,7vw,76px);line-height:1;font-weight:800;color:var(--mint);letter-spacing:-.02em}
+#landing p{margin:16px 0 0;max-width:34ch;font-size:17px}
+#landing .row{display:flex;flex-wrap:wrap;gap:12px;margin-top:26px}
+#support{margin-top:16px;font-size:14px;color:#9fbfae;max-width:40ch}
+#landing svg{width:100%;max-height:78vh}
+#ver{position:absolute;left:max(20px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));font-size:13px;color:#7fa192}
+@media (max-width:640px) and (orientation:portrait){#landing{grid-template-columns:1fr;align-content:center;text-align:left}#landing svg{max-height:34vh;order:-1}}
+@keyframes bob{50%{transform:translateY(-10px)}}
+.float{animation:bob 3.6s ease-in-out infinite}
+</style>
+<section id="landing">
+  <div>
+    <h1>Signal<br>Garden</h1>
+    <p>Plant a beacon on a real table or floor. Turn toward the Drifter and pulse it three times before it reaches the beacon.</p>
+    <div class="row">
+      <button id="startAr" class="primary" disabled>Checking AR…</button>
+      <button id="startPreview" class="ghost">Preview without camera</button>
+    </div>
+    <div id="support"></div>
+  </div>
+  <svg viewBox="0 0 420 420" aria-label="A glowing beacon plant with an orange Drifter floating beside it">
+    <defs>
+      <radialGradient id="g1"><stop offset="0" stop-color="#eaffc9"/><stop offset=".45" stop-color="#abf5b8" stop-opacity=".55"/><stop offset="1" stop-color="#abf5b8" stop-opacity="0"/></radialGradient>
+      <radialGradient id="g2"><stop offset="0" stop-color="#ffd2b8"/><stop offset=".4" stop-color="#fa6a3d" stop-opacity=".6"/><stop offset="1" stop-color="#fa6a3d" stop-opacity="0"/></radialGradient>
+    </defs>
+    <ellipse cx="190" cy="350" rx="150" ry="34" fill="none" stroke="#abf5b8" stroke-opacity=".35" stroke-width="2"/>
+    <ellipse cx="190" cy="350" rx="96" ry="21" fill="#123a2c"/>
+    <rect x="182" y="235" width="16" height="115" rx="8" fill="#1f5743"/>
+    <g fill="#5fd08a"><ellipse cx="148" cy="262" rx="46" ry="15" transform="rotate(-24 148 262)"/><ellipse cx="232" cy="262" rx="46" ry="15" transform="rotate(24 232 262)"/><ellipse cx="160" cy="236" rx="38" ry="12" transform="rotate(-48 160 236)"/><ellipse cx="220" cy="236" rx="38" ry="12" transform="rotate(48 220 236)"/></g>
+    <circle cx="190" cy="205" r="70" fill="url(#g1)"/><circle cx="190" cy="205" r="26" fill="#d8ffbf"/>
+    <g class="float"><circle cx="330" cy="120" r="58" fill="url(#g2)"/><circle cx="330" cy="120" r="20" fill="#fa6a3d"/>
+      <g fill="#7a2d1d"><rect x="300" y="92" width="14" height="24" rx="3" transform="rotate(-30 307 104)"/><rect x="346" y="92" width="14" height="24" rx="3" transform="rotate(30 353 104)"/><rect x="322" y="146" width="14" height="22" rx="3"/></g>
+      <ellipse cx="330" cy="120" rx="40" ry="12" fill="none" stroke="#fa6a3d" stroke-width="2" stroke-opacity=".7"/></g>
+  </svg>
+  <div id="ver"></div>
+</section>
+
+<style>
+#hud{position:fixed;inset:0;z-index:4;display:none;pointer-events:none;padding:max(14px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+#hud.on{display:block}
+#hud button,#zone{pointer-events:auto}
+#status{position:absolute;left:16px;top:14px;max-width:min(440px,62vw);background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px 16px}
+#heading{font-weight:800;font-size:20px;color:var(--mint);line-height:1.2}
+#instruction{font-size:15px;margin-top:4px}
+#meter{margin-top:10px;height:8px;border-radius:8px;background:rgba(255,255,255,.12);overflow:hidden;display:none}
+#meter i{display:block;height:100%;width:100%;background:var(--mint);transform-origin:left;transition:background .3s}
+#pips{display:none;gap:6px;margin-top:8px}
+#pips b{width:22px;height:8px;border-radius:8px;background:var(--clay)}
+#pips b.done{background:var(--mint)}
+#home{position:absolute;right:16px;top:14px}
+#reposition{position:absolute;left:16px;bottom:14px}
+#action{position:absolute;right:16px;bottom:14px;min-width:190px;min-height:76px;font-size:24px;font-weight:800;border-radius:22px}
+#action:disabled{background:#5d7f6b;color:#173027}
+#zone{position:absolute;left:42%;right:0;top:0;bottom:0;display:none}
+#reticle{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;border:3px solid rgba(255,255,255,.85);box-shadow:0 0 0 2px rgba(0,0,0,.35);display:none;transition:border-color .12s,transform .12s}
+#reticle::after{content:"";position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fff}
+#reticle.ready{border-color:var(--mint);transform:scale(1.12)}
+#reticle.shake{animation:shake .18s}
+@keyframes shake{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+.burst{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;border:3px solid var(--mint);animation:burst .45s ease-out forwards;pointer-events:none}
+.burst.miss{border-color:rgba(255,255,255,.5)}
+@keyframes burst{to{transform:scale(3.2);opacity:0}}
+#cue{position:absolute;width:64px;height:64px;margin:-32px 0 0 -32px;display:none;pointer-events:none}
+#cue svg{width:100%;height:100%;filter:drop-shadow(0 2px 4px rgba(0,0,0,.5))}
+#debug{position:absolute;right:16px;top:78px;font:12px/1.35 ui-monospace,Menlo,monospace;color:#e9fff0;text-shadow:0 1px 2px #000;text-align:right;white-space:pre;display:none}
+#flash{position:absolute;inset:0;background:radial-gradient(circle,rgba(250,106,61,.0) 40%,rgba(250,106,61,.45));opacity:0;transition:opacity .4s;pointer-events:none}
+</style>
+<section id="hud" aria-live="polite">
+  <div id="flash"></div>
+  <div id="zone" aria-hidden="true"></div>
+  <div id="status">
+    <div id="heading">Plant the beacon</div>
+    <div id="instruction">Point at a clear table or floor and move the phone slowly.</div>
+    <div id="meter"><i id="meterFill"></i></div>
+    <div id="pips"><b></b><b></b><b></b></div>
+  </div>
+  <div id="reticle"></div>
+  <div id="cue"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="rgba(9,26,24,.75)" stroke="#fa6a3d" stroke-width="3"/><path d="M24 20 L44 32 L24 44 Z" fill="#fa6a3d"/></svg></div>
+  <div id="debug"></div>
+  <button id="home" class="ghost">Home</button>
+  <button id="reposition" class="ghost" style="display:none">Reposition</button>
+  <button id="action" class="primary" style="display:none">Place beacon</button>
+</section>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+
+const VERSION = '0.2.0 web';
+const DEBUG = new URLSearchParams(location.search).has('debug');
+
+// Round tuning (matches the Unity prototype, with the device-plan fixes).
+const RULES = {
+  requiredHits: 3, threatDuration: 19, pulseInterval: 0.32,
+  aimAngle: 9, closeAimRadius: 0.06,
+  minPlace: 0.25, maxPlace: 3.0, minUp: 0.85,
+  limitedGrace: 0.75, anchorTimeout: 3, longPauseHint: 20,
+  spawnSide: 0.6, spawnToward: 0.15, spawnUp: 0.42, endUp: 0.25
+};
+
+const $ = id => document.getElementById(id);
+const ui = {
+  landing: $('landing'), hud: $('hud'), startAr: $('startAr'), startPreview: $('startPreview'), support: $('support'),
+  heading: $('heading'), instruction: $('instruction'), meter: $('meter'), meterFill: $('meterFill'), pips: $('pips'),
+  reticle: $('reticle'), cue: $('cue'), debug: $('debug'), home: $('home'), reposition: $('reposition'),
+  action: $('action'), zone: $('zone'), flash: $('flash')
+};
+$('ver').textContent = 'v' + VERSION;
+
+// ---------- Rendering ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.xr.enabled = true;
+document.body.prepend(renderer.domElement);
+renderer.domElement.style.display = 'none';
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.02, 40);
+scene.add(new THREE.HemisphereLight(0xeaffef, 0x2a3a30, 1.6));
+const sun = new THREE.DirectionalLight(0xfff4dd, 1.6);
+sun.position.set(0.6, 1.4, 0.4);
+scene.add(sun);
+addEventListener('resize', () => {
+  if (renderer.xr.isPresenting) return;
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+function glowTexture(inner, outer) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, inner); gr.addColorStop(0.35, outer); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function glow(texture, size) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  s.scale.setScalar(size); return s;
+}
+function ring(radius, width, color, opacity = 1) {
+  const m = new THREE.Mesh(new THREE.RingGeometry(radius - width / 2, radius + width / 2, 64),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2; return m;
+}
+const mintGlow = glowTexture('rgba(235,255,210,1)', 'rgba(171,245,184,.45)');
+const clayGlow = glowTexture('rgba(255,220,200,1)', 'rgba(250,106,61,.5)');
+const shadowTex = glowTexture('rgba(0,0,0,.55)', 'rgba(0,0,0,.25)');
+
+function makeBeacon() {
+  const g = new THREE.Group();
+  const stemMat = new THREE.MeshStandardMaterial({ color: 0x1f5743, roughness: .7 });
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x5fd08a, roughness: .55 });
+  const coreMat = new THREE.MeshStandardMaterial({ color: 0xd8ffbf, emissive: 0xabf5b8, emissiveIntensity: 1.4 });
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.42), new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
+  shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.002; g.add(shadow);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.125, 0.04, 32), stemMat); base.position.y = 0.02; g.add(base);
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.024, 0.19, 12), stemMat); stem.position.y = 0.13; g.add(stem);
+  for (let i = 0; i < 5; i++) {
+    const leaf = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), leafMat);
+    leaf.scale.set(0.075, 0.018, 0.03);
+    const a = i / 5 * Math.PI * 2;
+    leaf.position.set(Math.cos(a) * 0.07, 0.15 + (i % 2) * 0.03, Math.sin(a) * 0.07);
+    leaf.rotation.set(0, -a, 0.45); g.add(leaf);
+  }
+  const core = new THREE.Mesh(new THREE.SphereGeometry(0.048, 24, 16), coreMat); core.position.y = 0.245; g.add(core);
+  const halo = glow(mintGlow, 0.32); halo.position.y = 0.245; g.add(halo);
+  const r = ring(0.17, 0.008, 0xabf5b8, 0.85); r.position.y = 0.006; g.add(r);
+  g.userData = { core, coreMat, halo, ring: r };
+  return g;
+}
+function makeDrifter() {
+  const g = new THREE.Group();
+  const emberMat = new THREE.MeshStandardMaterial({ color: 0xfa6a3d, emissive: 0xfa6a3d, emissiveIntensity: 1.2 });
+  const shellMat = new THREE.MeshStandardMaterial({ color: 0x7a2d1d, roughness: .5, metalness: .2 });
+  g.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.05, 1), emberMat));
+  const shards = new THREE.Group();
+  for (let i = 0; i < 5; i++) {
+    const s = new THREE.Mesh(new THREE.TetrahedronGeometry(0.035), shellMat);
+    const a = i / 5 * Math.PI * 2;
+    s.position.set(Math.cos(a) * 0.085, Math.sin(a * 2) * 0.02, Math.sin(a) * 0.085);
+    s.rotation.set(a, a * 0.5, 0.4); shards.add(s);
+  }
+  g.add(shards);
+  const orbit = ring(0.12, 0.005, 0xfa6a3d, 0.8); g.add(orbit);
+  g.add(glow(clayGlow, 0.36));
+  g.userData = { shards, emberMat };
+  return g;
+}
+
+const marker = new THREE.Group();
+marker.add(ring(0.16, 0.012, 0xabf5b8, 0.95));
+marker.add(ring(0.05, 0.01, 0xffffff, 0.8));
+marker.visible = false; marker.matrixAutoUpdate = false;
+scene.add(marker);
+
+// Small spark burst on a hit.
+const sparks = [];
+function spawnSparks(at, color) {
+  const geo = new THREE.BufferGeometry();
+  const n = 26, pos = new Float32Array(n * 3), vel = [];
+  for (let i = 0; i < n; i++) {
+    pos.set([at.x, at.y, at.z], i * 3);
+    vel.push(new THREE.Vector3().randomDirection().multiplyScalar(0.5 + Math.random() * 0.7));
+  }
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color, size: 0.018, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  scene.add(pts); sparks.push({ pts, vel, life: 0.5 });
+}
+function updateSparks(dt) {
+  for (let i = sparks.length - 1; i >= 0; i--) {
+    const s = sparks[i]; s.life -= dt;
+    const a = s.pts.geometry.attributes.position;
+    s.vel.forEach((v, k) => { a.array[k * 3] += v.x * dt; a.array[k * 3 + 1] += v.y * dt; a.array[k * 3 + 2] += v.z * dt; v.multiplyScalar(0.92); });
+    a.needsUpdate = true; s.pts.material.opacity = Math.max(0, s.life / 0.5);
+    if (s.life <= 0) { scene.remove(s.pts); s.pts.geometry.dispose(); s.pts.material.dispose(); sparks.splice(i, 1); }
+  }
+}
+
+// ---------- Sound and haptics ----------
+let audio;
+function tone(startHz, endHz, dur, vol = 0.22) {
+  try {
+    audio ??= new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state === 'suspended') audio.resume();
+    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
+    o.type = 'sine'; o.frequency.setValueAtTime(startHz, t); o.frequency.exponentialRampToValueAtTime(endHz, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(audio.destination); o.start(t); o.stop(t + dur + 0.02);
+  } catch { /* audio is optional */ }
+}
+const sfx = {
+  place: () => { tone(330, 660, 0.25); buzz(25); },
+  hit: () => { tone(535, 805, 0.13); buzz(35); },
+  miss: () => { tone(210, 155, 0.14, 0.15); buzz(10); },
+  win: () => { tone(392, 785, 0.45); setTimeout(() => tone(523, 1046, 0.4), 140); buzz([40, 60, 40]); },
+  lose: () => { tone(260, 110, 0.6); buzz([80, 40, 120]); }
+};
+function buzz(p) { try { navigator.vibrate?.(p); } catch { } }
+
+// ---------- World providers: real AR (WebXR) or desktop preview ----------
+const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpV = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+
+function makeXrWorld(session, refSpace, viewerSpace, hitSource) {
+  let lastHit = null, viewer = null, frame = null;
+  return {
+    kind: 'ar',
+    session,
+    begin(f) {
+      frame = f;
+      const pose = f.getViewerPose(refSpace);
+      viewer = pose ? { matrix: new THREE.Matrix4().fromArray(pose.transform.matrix), emulated: pose.emulatedPosition } : null;
+      lastHit = null;
+      if (hitSource) {
+        for (const h of f.getHitTestResults(hitSource)) {
+          const p = h.getPose(refSpace); if (!p) continue;
+          const m = new THREE.Matrix4().fromArray(p.transform.matrix);
+          tmpQ.setFromRotationMatrix(m);
+          const normalUp = up.clone().applyQuaternion(tmpQ).y;
+          if (normalUp < RULES.minUp) continue;
+          lastHit = { result: h, matrix: m }; break;
+        }
+      }
+    },
+    viewer: () => viewer,
+    tracking: () => !!viewer && !viewer.emulated,
+    hit: () => lastHit,
+    async anchor(hit) {
+      if (!hit.result.createAnchor) return null;
+      return hit.result.createAnchor();
+    },
+    anchorMatrix(anchor) {
+      if (!frame.trackedAnchors?.has(anchor)) return null;
+      const p = frame.getPose(anchor.anchorSpace, refSpace);
+      return p ? new THREE.Matrix4().fromArray(p.transform.matrix) : null;
+    },
+    camera: () => renderer.xr.getCamera(),
+    end() { hitSource?.cancel?.(); }
+  };
+}
+
+function makePreviewWorld() {
+  // A small practice room so the round can be played on a laptop.
+  const room = new THREE.Group();
+  const floorMat = new THREE.MeshStandardMaterial({ color: 0x3a4a43, roughness: .9 });
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0x8fa79a, roughness: .95 });
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0xad7a4a, roughness: .7 });
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(8, 8), floorMat); floor.rotation.x = -Math.PI / 2; room.add(floor);
+  const grid = new THREE.GridHelper(8, 16, 0x55685f, 0x4a5c54); grid.position.y = 0.002; room.add(grid);
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(8, 3), wallMat); back.position.set(0, 1.5, -3.2); room.add(back);
+  const left = new THREE.Mesh(new THREE.PlaneGeometry(8, 3), wallMat); left.rotation.y = Math.PI / 2; left.position.set(-3, 1.5, 0); room.add(left);
+  const top = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.05, 0.8), woodMat); top.position.set(0.5, 0.74, -1.3); room.add(top);
+  for (const [x, z] of [[-.62, -.34], [.62, -.34], [-.62, .34], [.62, .34]]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(.05, .72, .05), woodMat); leg.position.set(0.5 + x, 0.36, -1.3 + z); room.add(leg);
+  }
+  scene.add(room);
+  scene.background = new THREE.Color(0x1b2622);
+  camera.position.set(0, 1.4, 0.7);
+  let yaw = 0, pitch = -0.55, trackingOn = true;
+  const keys = new Set(), ray = new THREE.Raycaster();
+  const anchors = new Map(); let lastHit = null;
+  const onKey = e => {
+    const k = e.key.toLowerCase();
+    if (e.type === 'keydown') {
+      keys.add(k);
+      if (k === 't') trackingOn = !trackingOn;
+      if (k === ' ') { e.preventDefault(); primaryAction(); }
+    } else keys.delete(k);
+  };
+  let drag = null;
+  const onDown = e => { if (e.target === renderer.domElement) drag = { x: e.clientX, y: e.clientY }; };
+  const onMove = e => { if (!drag) return; yaw -= (e.clientX - drag.x) * 0.005; pitch = Math.max(-1.4, Math.min(1.2, pitch - (e.clientY - drag.y) * 0.005)); drag = { x: e.clientX, y: e.clientY }; };
+  const onUp = () => drag = null;
+  addEventListener('keydown', onKey); addEventListener('keyup', onKey);
+  addEventListener('pointerdown', onDown); addEventListener('pointermove', onMove); addEventListener('pointerup', onUp);
+  return {
+    kind: 'preview',
+    begin(f, dt) {
+      const sp = 1.4 * dt, fwd = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw)), right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+      if (keys.has('w')) camera.position.addScaledVector(fwd, sp);
+      if (keys.has('s')) camera.position.addScaledVector(fwd, -sp);
+      if (keys.has('d')) camera.position.addScaledVector(right, sp);
+      if (keys.has('a')) camera.position.addScaledVector(right, -sp);
+      if (keys.has('arrowleft')) yaw += 1.5 * dt; if (keys.has('arrowright')) yaw -= 1.5 * dt;
+      if (keys.has('arrowup')) pitch = Math.min(1.2, pitch + dt); if (keys.has('arrowdown')) pitch = Math.max(-1.4, pitch - dt);
+      camera.rotation.set(pitch, yaw, 0, 'YXZ'); camera.updateMatrixWorld();
+      lastHit = null;
+      ray.setFromCamera({ x: 0, y: 0 }, camera);
+      const h = ray.intersectObjects([floor, top], false)[0];
+      if (h && trackingOn) {
+        const n = h.face.normal.clone().transformDirection(h.object.matrixWorld);
+        if (n.y >= RULES.minUp) lastHit = { matrix: new THREE.Matrix4().makeTranslation(h.point.x, h.point.y, h.point.z) };
+      }
+    },
+    viewer: () => ({ matrix: camera.matrixWorld.clone(), emulated: false }),
+    tracking: () => trackingOn,
+    hit: () => lastHit,
+    async anchor(hit) { const a = { m: hit.matrix.clone() }; anchors.set(a, a.m); return a; },
+    anchorMatrix: a => trackingOn ? anchors.get(a) ?? null : null,
+    camera: () => camera,
+    end() {
+      scene.remove(room); scene.background = null;
+      removeEventListener('keydown', onKey); removeEventListener('keyup', onKey);
+      removeEventListener('pointerdown', onDown); removeEventListener('pointermove', onMove); removeEventListener('pointerup', onUp);
+    }
+  };
+}
+
+// ---------- Game state ----------
+const S = { CameraOff: 'off', Scan: 'scan', Anchoring: 'anchoring', Defend: 'defend', Restored: 'restored', Overrun: 'overrun' };
+const game = {
+  world: null, state: S.CameraOff, anchor: null, anchorMatrix: null, beacon: null, drifter: null,
+  spawnLocal: new THREE.Vector3(), hits: 0, elapsed: 0, cooldown: 0, flash: 0,
+  tracking: false, limitedSince: -1, pausedSince: 0, anchoringAt: 0, request: 0,
+  placeRequested: false, hudKey: '', frameTime: 1 / 30, lastT: 0, shots: 0
+};
+const root = new THREE.Group(); root.matrixAutoUpdate = false; scene.add(root);
+
+function show(heading, instruction, action = '', enabled = false, opts = {}) {
+  const key = [heading, instruction, action, enabled, opts.reticle, opts.reposition].join('|');
+  if (key === game.hudKey) return;
+  game.hudKey = key;
+  ui.heading.textContent = heading;
+  ui.instruction.textContent = instruction;
+  ui.action.style.display = action ? '' : 'none';
+  ui.action.textContent = action; ui.action.disabled = !enabled;
+  ui.reticle.style.display = opts.reticle ? 'block' : 'none';
+  ui.reposition.style.display = opts.reposition ? '' : 'none';
+}
+function setMeter(v) {
+  ui.meter.style.display = v == null ? 'none' : 'block';
+  ui.pips.style.display = v == null ? 'none' : 'flex';
+  if (v == null) return;
+  ui.meterFill.style.transform = `scaleX(${v})`;
+  ui.meterFill.style.background = v < 0.3 ? 'var(--clay)' : 'var(--mint)';
+  [...ui.pips.children].forEach((p, i) => p.classList.toggle('done', i < game.hits));
+}
+
+function beginScan(note) {
+  game.state = S.Scan; game.request++;
+  clearRound(true);
+  setMeter(null); ui.zone.style.display = 'none';
+  show(note ? 'Try another spot' : 'Plant the beacon', note || scanInstruction(), 'Place beacon', false, { reticle: false });
+}
+function scanInstruction() {
+  return game.world?.kind === 'preview' ? 'Drag to look. Aim at the floor or the table. WASD to move, T to toggle tracking.'
+    : 'Point at a clear table or floor and move the phone slowly.';
+}
+function clearRound(dropAnchor) {
+  if (game.drifter) { root.remove(game.drifter); game.drifter = null; }
+  if (dropAnchor) {
+    if (game.beacon) { root.remove(game.beacon); game.beacon = null; }
+    try { game.anchor?.delete?.(); } catch { }
+    game.anchor = null; game.anchorMatrix = null;
+  }
+}
+
+async function placeBeacon(hit) {
+  const request = ++game.request;
+  game.state = S.Anchoring; game.anchoringAt = performance.now() / 1000;
+  marker.visible = false;
+  show('Anchoring beacon', 'Keep the surface in view.', '', false, { reposition: true });
+  let anchor = null;
+  try { anchor = await game.world.anchor(hit); }
+  catch (e) { log('anchor failed: ' + e.message); }
+  if (request !== game.request || game.state !== S.Anchoring) { try { anchor?.delete?.(); } catch { } return; }
+  game.anchor = anchor; // null means: anchors unsupported, fall back to a fixed pose
+  game.anchorMatrix = hit.matrix.clone();
+  log(anchor ? 'anchor created' : 'no anchor support, using fixed pose');
+  game.beacon = makeBeacon(); root.add(game.beacon);
+  sfx.place();
+  startRound();
+}
+
+function startRound() {
+  if (game.drifter) root.remove(game.drifter);
+  // Spawn beside the beacon and slightly toward the player, never behind it where a wall may stand.
+  const beaconPos = new THREE.Vector3().setFromMatrixPosition(game.anchorMatrix);
+  const camPos = new THREE.Vector3().setFromMatrixPosition(game.world.viewer()?.matrix ?? new THREE.Matrix4());
+  let toPlayer = camPos.sub(beaconPos).setY(0);
+  if (toPlayer.lengthSq() < 0.0001) toPlayer.set(0, 0, 1);
+  toPlayer.normalize();
+  const side = new THREE.Vector3().crossVectors(up, toPlayer).multiplyScalar(Math.random() < 0.5 ? -1 : 1);
+  const worldOffset = side.multiplyScalar(RULES.spawnSide).addScaledVector(toPlayer, RULES.spawnToward).addScaledVector(up, RULES.spawnUp);
+  // Store the offset in the anchor's local frame (rotation only).
+  tmpQ.setFromRotationMatrix(game.anchorMatrix).invert();
+  game.spawnLocal.copy(worldOffset).applyQuaternion(tmpQ);
+  game.drifter = makeDrifter(); root.add(game.drifter);
+  game.hits = 0; game.elapsed = 0; game.cooldown = 0; game.flash = 0; game.limitedSince = -1; game.shots = 0;
+  game.state = S.Defend; game.tracking = false; game.pausedSince = performance.now() / 1000;
+  ui.zone.style.display = 'block';
+  setMeter(1);
+  show('Finding beacon', 'Hold the surface in view.', '', false, { reposition: true });
+}
+
+function primaryAction() {
+  if (game.state === S.Scan) {
+    const hit = game.world?.hit();
+    if (hit) placeBeacon(hit);
+  } else if (game.state === S.Defend) pulse();
+  else if (game.state === S.Restored || game.state === S.Overrun) {
+    if (game.anchorMatrix) startRound(); else beginScan();
+  }
+}
+
+function pulse() {
+  if (!game.tracking || game.cooldown > 0 || !game.drifter) return;
+  game.cooldown = RULES.pulseInterval; game.shots++;
+  const onTarget = aimingAtDrifter();
+  const b = document.createElement('div'); b.className = 'burst' + (onTarget ? '' : ' miss'); ui.hud.appendChild(b);
+  setTimeout(() => b.remove(), 500);
+  if (!onTarget) { sfx.miss(); ui.reticle.classList.remove('shake'); void ui.reticle.offsetWidth; ui.reticle.classList.add('shake'); return; }
+  game.hits++; game.flash = 1;
+  spawnSparks(new THREE.Vector3().setFromMatrixPosition(game.drifter.matrixWorld), 0xfa6a3d);
+  log(`pulse landed ${game.hits}/${RULES.requiredHits}`);
+  if (game.hits >= RULES.requiredHits) return finish(true);
+  sfx.hit(); playHud();
+}
+
+function aimingAtDrifter() {
+  const v = game.world.viewer(); if (!v || !game.drifter) return false;
+  const camPos = new THREE.Vector3().setFromMatrixPosition(v.matrix);
+  const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(tmpQ.setFromRotationMatrix(v.matrix));
+  const delta = new THREE.Vector3().setFromMatrixPosition(game.drifter.matrixWorld).sub(camPos);
+  if (delta.dot(fwd) <= 0) return false;
+  const angle = THREE.MathUtils.radToDeg(delta.angleTo(fwd));
+  const perp = delta.clone().cross(fwd).length();
+  return angle <= RULES.aimAngle || perp <= RULES.closeAimRadius;
+}
+
+function playHud() {
+  show('Protect the beacon', `Drifter stability ${RULES.requiredHits - game.hits} / ${RULES.requiredHits}. Aim and tap Pulse.`, 'Pulse', true, { reticle: true, reposition: true });
+  setMeter(1 - Math.min(1, game.elapsed / RULES.threatDuration));
+}
+
+function finish(restored) {
+  game.state = restored ? S.Restored : S.Overrun;
+  log(restored ? 'beacon restored' : 'beacon overrun');
+  ui.zone.style.display = 'none'; setMeter(null); ui.cue.style.display = 'none';
+  if (game.drifter) { spawnSparks(new THREE.Vector3().setFromMatrixPosition(game.drifter.matrixWorld), restored ? 0xabf5b8 : 0xfa6a3d); root.remove(game.drifter); game.drifter = null; }
+  restored ? sfx.win() : sfx.lose();
+  if (!restored) { ui.flash.style.opacity = 1; setTimeout(() => ui.flash.style.opacity = 0, 350); }
+  const acc = game.shots ? Math.round(game.hits / game.shots * 100) : 0;
+  show(restored ? 'Beacon restored' : 'Beacon overrun',
+    restored ? `The Drifter is stable. ${game.elapsed.toFixed(1)} s, ${acc}% accuracy.` : 'The Drifter reached the beacon.',
+    'Retry', true, { reposition: true });
+}
+
+// ---------- Frame loop ----------
+function tick(time, frame) {
+  const t = time / 1000;
+  const dt = Math.min(0.1, game.lastT ? t - game.lastT : 1 / 60);
+  game.lastT = t;
+  game.frameTime += (dt - game.frameTime) * 0.1;
+  const w = game.world;
+  if (!w) return renderer.render(scene, camera);
+  w.begin(frame, dt);
+
+  if (game.state === S.Scan) updateScan();
+  else if (game.state === S.Anchoring) {
+    if (performance.now() / 1000 - game.anchoringAt > RULES.anchorTimeout) beginScan('That spot didn\'t hold. Point at the surface again and move slowly.');
+  }
+  if (game.anchorMatrix) updateAnchor();
+  if (game.state === S.Defend) updateDefense(dt);
+  animateModels(t, dt);
+  updateSparks(dt);
+  if (DEBUG) updateDebug();
+  renderer.render(scene, camera);
+}
+
+function updateScan() {
+  const hit = game.world.tracking() ? game.world.hit() : null;
+  marker.visible = !!hit;
+  if (hit) {
+    // Keep the marker flat even if the surface normal wobbles.
+    const p = new THREE.Vector3().setFromMatrixPosition(hit.matrix);
+    const v = game.world.viewer();
+    const yaw = v ? Math.atan2(v.matrix.elements[8], v.matrix.elements[10]) : 0;
+    marker.matrix.compose(p, tmpQ.setFromAxisAngle(up, yaw), new THREE.Vector3(1, 1, 1));
+    const dist = v ? p.distanceTo(new THREE.Vector3().setFromMatrixPosition(v.matrix)) : 1;
+    if (dist < RULES.minPlace || dist > RULES.maxPlace) {
+      marker.visible = false;
+      show('Plant the beacon', dist > RULES.maxPlace ? 'Move closer to the surface.' : 'Step back a little.', 'Place beacon', false);
+      return;
+    }
+    show('Plant the beacon', 'Tap Place beacon to plant it on the ring.', 'Place beacon', true);
+  } else {
+    show('Plant the beacon', game.world.tracking() ? scanInstruction() : 'Hold still for a moment while tracking starts.', 'Place beacon', false);
+  }
+}
+
+function updateAnchor() {
+  let m = null;
+  if (game.anchor) m = game.world.anchorMatrix(game.anchor);
+  else m = game.world.tracking() ? game.anchorMatrix : null;
+  if (m) { game.anchorMatrix.copy(m); game.anchorTracked = true; }
+  else game.anchorTracked = false;
+  root.matrix.copy(game.anchorMatrix); root.updateMatrixWorld(true);
+}
+
+function isTracking() {
+  const ok = game.world.tracking() && game.anchorTracked;
+  const now = performance.now() / 1000;
+  if (ok) { game.limitedSince = -1; return true; }
+  // Brief tracking hiccups are normal on phones: only pause if they last.
+  if (game.limitedSince < 0) game.limitedSince = now;
+  return game.tracking && now - game.limitedSince < RULES.limitedGrace;
+}
+
+function updateDefense(dt) {
+  const now = performance.now() / 1000;
+  if (!isTracking()) {
+    if (game.tracking) {
+      game.pausedSince = now;
+      show('Tracking paused', game.world.kind === 'preview' ? 'Press T to resume.' : 'Point toward the beacon and hold steady.', '', false, { reposition: true });
+    } else if (now - game.pausedSince > RULES.longPauseHint) {
+      show('Can\'t find the beacon', 'Tap Reposition to plant it again.', '', false, { reposition: true });
+    }
+    game.tracking = false; ui.cue.style.display = 'none';
+    return;
+  }
+  if (!game.tracking) playHud();
+  game.tracking = true;
+  game.elapsed += dt;
+  game.cooldown = Math.max(0, game.cooldown - dt);
+  game.flash = Math.max(0, game.flash - dt * 4);
+  const progress = Math.min(1, game.elapsed / RULES.threatDuration);
+  const end = new THREE.Vector3(0, RULES.endUp, 0);
+  game.drifter.position.lerpVectors(game.spawnLocal, end, progress);
+  game.drifter.position.y += Math.sin(game.elapsed * 5) * 0.035;
+  game.drifter.scale.setScalar(1 + game.flash * 0.3);
+  root.updateMatrixWorld(true);
+  setMeter(1 - progress);
+  const on = aimingAtDrifter();
+  ui.reticle.classList.toggle('ready', on);
+  updateCue();
+  if (game.beacon) {
+    const d = game.beacon.userData;
+    d.coreMat.emissive.setHex(progress > 0.7 ? 0xfa6a3d : 0xabf5b8);
+  }
+  if (progress >= 1) finish(false);
+}
+
+function updateCue() {
+  const cam = game.world.camera();
+  const p = new THREE.Vector3().setFromMatrixPosition(game.drifter.matrixWorld);
+  const v = game.world.viewer();
+  const local = p.clone().applyMatrix4(new THREE.Matrix4().copy(v.matrix).invert());
+  const view = p.clone().project(cam.isArrayCamera ? (cam.cameras[0] || cam) : cam);
+  const inFront = local.z < 0;
+  if (inFront && Math.abs(view.x) < 0.86 && Math.abs(view.y) < 0.8) { ui.cue.style.display = 'none'; return; }
+  // Point an arrow from the screen centre toward the Drifter, pinned to the edge.
+  let dx = local.x, dy = local.y;
+  if (!inFront && Math.hypot(dx, dy) < 0.01) dx = 1;
+  const ang = Math.atan2(-dy, dx);
+  const rx = innerWidth / 2 - 70, ry = innerHeight / 2 - 70;
+  const k = Math.min(rx / Math.abs(Math.cos(ang) || 1e-6), ry / Math.abs(Math.sin(ang) || 1e-6));
+  ui.cue.style.left = innerWidth / 2 + Math.cos(ang) * k + 'px';
+  ui.cue.style.top = innerHeight / 2 + Math.sin(ang) * k + 'px';
+  ui.cue.style.transform = `rotate(${ang}rad)`;
+  ui.cue.style.display = 'block';
+}
+
+function animateModels(t, dt) {
+  if (game.beacon) {
+    const d = game.beacon.userData;
+    d.core.position.y = 0.245 + Math.sin(t * 2) * 0.006;
+    d.halo.material.opacity = 0.75 + Math.sin(t * 3) * 0.2;
+    d.ring.scale.setScalar(1 + Math.sin(t * 2) * 0.04);
+  }
+  if (game.drifter) {
+    game.drifter.rotation.y += dt * 1.1;
+    game.drifter.userData.shards.rotation.y -= dt * 2.4;
+  }
+  if (marker.visible) marker.children[0].material.opacity = 0.7 + Math.sin(t * 6) * 0.25;
+}
+
+function updateDebug() {
+  const v = game.world.viewer();
+  let drifter = '-';
+  if (v && game.drifter) {
+    const d = new THREE.Vector3().setFromMatrixPosition(game.drifter.matrixWorld).sub(new THREE.Vector3().setFromMatrixPosition(v.matrix));
+    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(tmpQ.setFromRotationMatrix(v.matrix));
+    drifter = `${d.length().toFixed(2)} m ${THREE.MathUtils.radToDeg(d.angleTo(fwd)).toFixed(1)}°`;
+  }
+  ui.debug.style.display = 'block';
+  ui.debug.textContent = `v${VERSION}  ${Math.round(1 / game.frameTime)} fps  ${game.state}\n` +
+    `world ${game.world.kind}  tracking ${game.world.tracking()}\n` +
+    `anchor ${game.anchor ? (game.anchorTracked ? 'tracked' : 'lost') : game.anchorMatrix ? 'fixed' : '-'}  hit ${game.world.hit() ? 'yes' : 'no'}\n` +
+    `drifter ${drifter}  hits ${game.hits}`;
+}
+
+const logLines = [];
+function log(msg) { logLines.push(`${(performance.now() / 1000).toFixed(1)} ${msg}`); if (logLines.length > 50) logLines.shift(); console.log('Signal Garden:', msg); }
+
+// ---------- Session control ----------
+function enterGame(world) {
+  game.world = world;
+  ui.landing.style.display = 'none';
+  ui.hud.classList.add('on');
+  renderer.domElement.style.display = 'block';
+  beginScan();
+}
+function exitGame() {
+  clearRound(true);
+  marker.visible = false;
+  game.world?.end(); game.world = null; game.state = S.CameraOff; game.hudKey = '';
+  ui.hud.classList.remove('on'); ui.landing.style.display = '';
+  ui.cue.style.display = 'none'; ui.debug.style.display = 'none';
+  renderer.domElement.style.display = 'none';
+  renderer.setAnimationLoop(null);
+}
+
+async function startAr() {
+  ui.startAr.disabled = true;
+  ui.hud.classList.add('on'); // the DOM overlay root must be visible when the session starts
+  try {
+    const session = await navigator.xr.requestSession('immersive-ar', {
+      requiredFeatures: ['hit-test'],
+      optionalFeatures: ['anchors', 'dom-overlay'],
+      domOverlay: { root: ui.hud }
+    });
+    renderer.xr.setReferenceSpaceType('local');
+    await renderer.xr.setSession(session);
+    const refSpace = renderer.xr.getReferenceSpace();
+    const viewerSpace = await session.requestReferenceSpace('viewer');
+    const hitSource = await session.requestHitTestSource({ space: viewerSpace });
+    const world = makeXrWorld(session, refSpace, viewerSpace, hitSource);
+    log(`AR session started. dom-overlay ${!!session.domOverlayState}, anchors ${'createAnchor' in (globalThis.XRHitTestResult?.prototype ?? {})}`);
+    // Without DOM overlay the buttons can't be tapped, so the screen tap drives the main action.
+    session.addEventListener('select', () => { if (!session.domOverlayState) primaryAction(); });
+    session.addEventListener('end', () => { log('AR session ended'); exitGame(); });
+    enterGame(world);
+    renderer.setAnimationLoop(tick);
+  } catch (e) {
+    log('AR start failed: ' + e.message);
+    ui.hud.classList.remove('on');
+    ui.support.textContent = 'Could not start AR: ' + e.message + '. Make sure Google Play Services for AR is installed and camera access is allowed for Chrome.';
+  } finally {
+    ui.startAr.disabled = false;
+  }
+}
+function startPreview() {
+  enterGame(makePreviewWorld());
+  renderer.setAnimationLoop(tick);
+}
+
+// Taps on the overlay must not also count as an AR "select".
+ui.hud.addEventListener('beforexrselect', e => e.preventDefault());
+ui.action.addEventListener('click', primaryAction);
+ui.zone.addEventListener('pointerdown', e => { if (e.button === 0 && game.state === S.Defend) pulse(); });
+ui.reposition.addEventListener('click', () => beginScan());
+ui.home.addEventListener('click', () => {
+  if (game.world?.kind === 'ar') game.world.session.end(); else exitGame();
+});
+ui.startAr.addEventListener('click', startAr);
+ui.startPreview.addEventListener('click', startPreview);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) log('page hidden');
+  else if (game.state === S.Defend) { game.tracking = false; game.hudKey = ''; }
+});
+
+(async () => {
+  const supported = await navigator.xr?.isSessionSupported?.('immersive-ar').catch(() => false);
+  if (supported) {
+    ui.startAr.disabled = false; ui.startAr.textContent = 'Start AR';
+    ui.support.textContent = 'Your phone camera opens inside Chrome. Use a well-lit room with a clear table or floor.';
+  } else {
+    ui.startAr.textContent = 'AR not available here';
+    ui.support.textContent = window.isSecureContext
+      ? 'Open this page in Chrome on an ARCore Android phone to play in your room. The preview runs anywhere.'
+      : 'AR needs an https link. Open the hosted link in Chrome on an ARCore Android phone.';
+  }
+})();
+</script>
+</body>
+</html>
